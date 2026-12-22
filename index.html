@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ares: Mars Dünyalaştırma — 3D Three.js Simülasyonu</title>
+  <meta name="description" content="Three.js ile geliştirilmiş gerçekçi 3D Mars temizleme ve dünyalaştırma oyunu. Toksik regoliti temizleyin, rover sürün, otonom dronlar kurun ve kızıl gezegeni mavi bir dünyaya dönüştürün." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23c85a2e'/%3E%3Cpath d='M8 18c4-5 12-4 16 1-2 5-7 8-12 7-3-1-5-4-4-8z' fill='%235aa665' opacity='0.75'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <div id="canvas-container" aria-label="3D Mars Yüzey Simülasyonu"></div>
+
+  <!-- 3D Projected World Waypoints & Floating Reward Popups -->
+  <div id="world-markers" aria-hidden="true"></div>
+  <div id="floating-popups" aria-hidden="true"></div>
+
+  <!-- Minimal center reticle -->
+  <div id="crosshair" aria-hidden="true">
+    <span class="ch-ring"></span>
+    <span class="ch-dot"></span>
+  </div>
+
+  <!-- Title Overlay (live rotating 3D background) -->
+  <section id="title-overlay" aria-label="Giriş Ekranı">
+    <div class="title-card">
+      <div class="title-kicker">GÖREV KODU: ARES-01 · JEZERO KRATERİ</div>
+      <h1>ARES<span class="title-sub">MARS DÜNYALAŞTIRMA</span></h1>
+      <p class="title-desc">
+        Bütçe sadece bir el fırçasına yetti. Toksik perklorat regolitini temizle,
+        gayzerleri ve kayıp enkazları açığa çıkar, kargo roketiyle sevkiyat yap;
+        kızıl gezegeni göllere, ormanlara ve mavi gökyüzüne kavuştur.
+      </p>
+      <div class="title-actions">
+        <button id="btn-start" type="button" class="btn-primary">GÖREVE BAŞLA</button>
+        <button id="btn-continue" type="button" class="btn-secondary hidden">KAYITTAN DEVAM ET</button>
+      </div>
+      <div class="title-controls-hint">
+        <span><kbd>WASD</kbd> Hareket</span>
+        <span><kbd>Sol Tık</kbd> Süpür</span>
+        <span><kbd>Sağ Tık Sürükle</kbd> Bakış</span>
+        <span><kbd>Q</kbd> Oto-Süpürge</span>
+        <span><kbd>T</kbd> Güneş Saati</span>
+        <span><kbd>F</kbd> Rover</span>
+        <span><kbd>B</kbd> Mağaza</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Gameplay HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top-Left Sector, Active Milestone & Rocket Shipment -->
+    <aside id="hud-left" class="panel" aria-label="Sektör ve Görev Bilgisi">
+      <div class="sector-head">
+        <span class="label">AKTİF SEKTÖR</span>
+        <span id="sector-pct" class="mono accent">0.0%</span>
+      </div>
+      <div id="sector-name" class="sector-name">İniş Platosu (Jezero Üssü)</div>
+      <div class="thin-bar"><div id="sector-bar-fill" class="thin-bar-fill"></div></div>
+
+      <div class="mission-divider"></div>
+      <div class="sector-head">
+        <span class="label">AKTİF GÖREV</span>
+        <span id="mission-reward" class="mono gold">+80 ₡</span>
+      </div>
+      <div id="mission-title" class="mission-title">İlk Fırça Darbesi</div>
+      <div id="mission-desc" class="mission-desc">Mars yüzeyinden ilk 10 kg toksik regoliti temizle.</div>
+      <div class="thin-bar"><div id="mission-bar-fill" class="thin-bar-fill accent-fill"></div></div>
+      <div id="mission-progress-text" class="mission-prog mono">0 / 10</div>
+
+      <div class="mission-divider"></div>
+      <div class="sector-head">
+        <span class="label">ROKET SEVKİYATI</span>
+        <span id="rocket-val" class="mono cyan">0 / 90 kg</span>
+      </div>
+      <div class="thin-bar"><div id="rocket-bar-fill" class="thin-bar-fill cyan-fill"></div></div>
+    </aside>
+
+    <!-- Top-Center Global Terraforming Telemetry -->
+    <header id="hud-top" class="panel" aria-label="Gezegen Telemetrisi">
+      <div class="terra-header">
+        <div class="terra-title-group">
+          <span class="label">DÜNYALAŞTIRMA İLERLEMESİ</span>
+          <span id="phase-label" class="phase-label">Faz 1 · Kabuk Temizliği</span>
+        </div>
+        <div id="terra-pct" class="terra-pct mono">0.0%</div>
+      </div>
+      <div class="terra-bar-wrap">
+        <div id="terra-bar-fill" class="terra-bar-fill"></div>
+        <span class="phase-tick" style="left:20%" title="Faz 2: Bitki Örtüsü (%20)"></span>
+        <span class="phase-tick" style="left:45%" title="Faz 3: Sıvı Su (%45)"></span>
+        <span class="phase-tick" style="left:70%" title="Faz 4: Mavi Mars (%70)"></span>
+      </div>
+      <div class="telemetry-row mono">
+        <div class="tel-item"><span class="tel-k">SICAKLIK</span><span id="tel-temp">-63.0°C</span></div>
+        <div class="tel-item"><span class="tel-k">BASINÇ</span><span id="tel-press">6 mbar</span></div>
+        <div class="tel-item"><span class="tel-k">O₂</span><span id="tel-o2">0.13%</span></div>
+        <div class="tel-item"><span class="tel-k">SU</span><span id="tel-water">Buzul</span></div>
+      </div>
+    </header>
+
+    <!-- Top-Right Radar Minimap & Credits -->
+    <aside id="hud-right" class="panel" aria-label="Radar ve Kredi">
+      <div class="credits-row">
+        <span class="label">BÜTÇE</span>
+        <span id="credits-val" class="credits-val mono">0 ₡</span>
+      </div>
+      <div class="minimap-wrap">
+        <canvas id="minimap-canvas" width="132" height="132" aria-label="Sektör Radarı"></canvas>
+      </div>
+      <div class="quick-btns">
+        <button id="btn-map" type="button" class="icon-btn" title="Taktik Harita (M)">M</button>
+        <button id="btn-tod" type="button" class="icon-btn" title="Güneş Saati (T)">T</button>
+        <button id="btn-cam" type="button" class="icon-btn" title="Kamera 1./3. Şahıs (V)">V</button>
+        <button id="btn-scan" type="button" class="icon-btn" title="Yüzey Tarayıcı (G)">G</button>
+        <button id="btn-mute" type="button" class="icon-btn" title="Ses Aç/Kapat">🔊</button>
+        <button id="btn-help" type="button" class="icon-btn" title="Kontroller ve Kayıt">?</button>
+      </div>
+      <div id="tod-badge" class="tod-badge mono">Altın Saat</div>
+    </aside>
+
+    <!-- Dynamic Interaction Prompt -->
+    <div id="context-prompt" class="hidden" aria-live="polite"></div>
+
+    <!-- Bottom-Center Tank & Hotbar -->
+    <footer id="hud-bottom" aria-label="Tank ve Alet Çubuğu">
+      <div id="tank-panel" class="panel tank-panel">
+        <div class="tank-head">
+          <span id="tank-title" class="label">REGOLİT TANKI</span>
+          <span id="combo-badge" class="combo-badge hidden">COMBO ×2</span>
+          <span id="tank-status" class="tank-alert hidden">Depoya Teslim Et!</span>
+          <span id="tank-val" class="mono">0 / 50 kg</span>
+        </div>
+        <div class="tank-bar-wrap">
+          <div id="tank-bar-fill" class="tank-bar-fill"></div>
+        </div>
+      </div>
+
+      <div id="hotbar" class="panel hotbar">
+        <div id="tool-slots" class="tool-slots"></div>
+        <div class="hotbar-sep"></div>
+        <button id="btn-auto-sweep" type="button" class="action-slot" title="Oto-Süpürge Aç/Kapat (Q)">
+          <span class="hk">Q</span>
+          <span class="an">Oto</span>
+        </button>
+        <button id="btn-vehicle" type="button" class="action-slot" title="Rover Bin / İn (F)">
+          <span class="hk">F</span>
+          <span class="an">Araç</span>
+        </button>
+        <button id="btn-shop" type="button" class="action-slot shop-trigger" title="Mağaza ve Yükseltmeler (B)">
+          <span class="hk">B</span>
+          <span class="an">Mağaza</span>
+        </button>
+      </div>
+
+      <div id="control-mode-hint" class="control-mode-hint">
+        Serbest İmleç: <b>Sol Tık</b> Süpür · <b>Sağ Tık Sürükle</b> Bakış · <b>T</b> Güneş Saati · <b>P</b> FPS Kilidi
+      </div>
+    </footer>
+  </div>
+
+  <!-- Phase Transition Banner -->
+  <div id="phase-banner" class="hidden" role="status" aria-live="polite">
+    <div class="pb-kicker" id="pb-kicker">YENİ FAZ BAŞLADI</div>
+    <div class="pb-title" id="pb-title">Yosun ve İlk Bitki Örtüsü</div>
+    <div class="pb-desc" id="pb-desc">Temizlenen alanlarda yaşam filizleniyor.</div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- Shop & Upgrade Modal -->
+  <div id="shop-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="shop-heading">
+    <div class="modal-backdrop" data-close="shop-modal"></div>
+    <div class="modal-card panel">
+      <div class="modal-header">
+        <div>
+          <span class="label">JEZERO OPERASYON MERKEZİ</span>
+          <h2 id="shop-heading">Ekipman ve Dünyalaştırma Mağazası</h2>
+        </div>
+        <div class="modal-header-right">
+          <div id="shop-credits" class="mono shop-credits">0 ₡</div>
+          <button type="button" class="close-btn" data-close="shop-modal" aria-label="Kapat">×</button>
+        </div>
+      </div>
+      <nav class="tab-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="tools">Aletler</button>
+        <button type="button" class="tab-btn" data-tab="suit">Kıyafet</button>
+        <button type="button" class="tab-btn" data-tab="vehicles">Araçlar</button>
+        <button type="button" class="tab-btn" data-tab="automation">Otomasyon</button>
+        <button type="button" class="tab-btn" data-tab="structures">Tesisler</button>
+        <button type="button" class="tab-btn" data-tab="milestones">Görevler</button>
+      </nav>
+      <div id="shop-content" class="shop-content"></div>
+    </div>
+  </div>
+
+  <!-- Full Tactical Map Modal -->
+  <div id="map-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="map-heading">
+    <div class="modal-backdrop" data-close="map-modal"></div>
+    <div class="modal-card panel map-card">
+      <div class="modal-header">
+        <div>
+          <span class="label">YÖRÜNGE GÖRÜNTÜSÜ</span>
+          <h2 id="map-heading">Jezero Havzası Taktik Haritası</h2>
+        </div>
+        <button type="button" class="close-btn" data-close="map-modal" aria-label="Kapat">×</button>
+      </div>
+      <div class="map-layout">
+        <div class="map-canvas-wrap">
+          <canvas id="big-map-canvas" width="360" height="360"></canvas>
+          <div class="map-legend">
+            <span><i class="sw rust"></i>Toksik Regolit</span>
+            <span><i class="sw green"></i>Temiz / Bitki</span>
+            <span><i class="sw water"></i>Sıvı Su</span>
+            <span><i class="sw depot"></i>Depo</span>
+            <span><i class="sw bot"></i>Bot/Dron</span>
+          </div>
+        </div>
+        <div class="map-side">
+          <h3>Sektör Durumu</h3>
+          <div id="map-sector-list" class="sector-list"></div>
+          <h3>Hızlı Seyahat</h3>
+          <div id="fast-travel-list" class="fast-travel-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help & Save Management Modal -->
+  <div id="help-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-heading">
+    <div class="modal-backdrop" data-close="help-modal"></div>
+    <div class="modal-card panel help-card">
+      <div class="modal-header">
+        <div>
+          <span class="label">OPERASYON KILAVUZU</span>
+          <h2 id="help-heading">Kontroller ve Kayıt Yönetimi</h2>
+        </div>
+        <button type="button" class="close-btn" data-close="help-modal" aria-label="Kapat">×</button>
+      </div>
+      <div class="help-grid">
+        <div class="help-item"><kbd>W A S D</kbd> / Ok Tuşları<span>Yürüyüş / Rover sürüş</span></div>
+        <div class="help-item"><kbd>Space</kbd><span>Zıpla (basılı tut: Jetpack)</span></div>
+        <div class="help-item"><kbd>Shift</kbd><span>Hızlı koşu</span></div>
+        <div class="help-item"><kbd>Sol Tık</kbd><span>Yüzey temizle / süpür</span></div>
+        <div class="help-item"><kbd>Sağ Tık Sürükle</kbd><span>Kamerayı döndür</span></div>
+        <div class="help-item"><kbd>P</kbd><span>FPS fare kilidini aç/kapat</span></div>
+        <div class="help-item"><kbd>Q</kbd><span>Oto-süpürge modu</span></div>
+        <div class="help-item"><kbd>1 - 5</kbd><span>Temizleme aleti seç</span></div>
+        <div class="help-item"><kbd>F</kbd><span>Rover bin / in</span></div>
+        <div class="help-item"><kbd>B</kbd><span>Mağaza ve yükseltmeler</span></div>
+        <div class="help-item"><kbd>G</kbd><span>Yüzey tarayıcı darbesi</span></div>
+        <div class="help-item"><kbd>V</kbd><span>1. / 3. şahıs kamera</span></div>
+        <div class="help-item"><kbd>M</kbd><span>Taktik harita / hızlı seyahat</span></div>
+        <div class="help-item"><kbd>T</kbd><span>Güneş saati değiştir</span></div>
+      </div>
+      <div class="help-footer">
+        <button id="btn-gfx" type="button" class="btn-secondary">Grafik: Otomatik</button>
+        <button id="btn-save-now" type="button" class="btn-secondary">Şimdi Kaydet</button>
+        <button id="btn-reset-save" type="button" class="btn-danger">Kaydı Sıfırla</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
